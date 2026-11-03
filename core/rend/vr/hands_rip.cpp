@@ -92,7 +92,7 @@ std::atomic<bool> newModel, skipRequested;
 std::atomic<float> progress;
 std::atomic<bool> staffRun;	// the run is for the hero's staff
 std::atomic<bool> cmRun;	// ...for Confidential Mission's guns
-std::atomic<bool> deathRun;
+std::atomic<bool> deathRun, deathRequired;
 bool deathAttempted = false; // emulation-thread session latch; pause/resume does not retry a skipped run
 DeathPreparation deathPreparation;
 std::atomic<bool> lupinRun;	// ...for Lupin's neutral attract-sequence pistol
@@ -207,14 +207,15 @@ void stopPrep(const char *why, State next = Watching)
 void onStart()
 {
 	state = Off;
-	deathRun = false;
+	deathRun = deathRequired = false;
 	deathPreparation.begin(false, false);
 	skipRequested = false;
 	progress = 0.f;
 	// a new game: whatever model the renderer has is another game's
 	newModel = true;
 	const Source *source = gameModelSource();
-	if (source == nullptr || !config::VrGameHands)
+	deathRequired = source != nullptr && source->kind == Source::DeathGun && xr::enabled();
+	if (source == nullptr || (!config::VrGameHands && !deathRequired))
 		return;
 	cmRun = source->kind == Source::CmGuns;
 	lupinRun = source->kind == Source::LupinGun;
@@ -225,10 +226,11 @@ void onStart()
 		const GunTarget& gun = source->guns[1];
 		if (gunCached(*source, gun))
 		{
+			deathRequired = false;
 			NOTICE_LOG(RENDERER, "VR hands: the in-game soldier pistol, made before: %s", gunPath(gun).c_str());
 			return;
 		}
-		if ((!xr::enabled() || xr::sim::active()) && !config::VrHandsPrep)
+		if (!deathRequired && (!xr::enabled() || xr::sim::active()) && !config::VrHandsPrep)
 			return;
 		if (deathAttempted) return;
 		deathAttempted = true;
@@ -326,7 +328,7 @@ void onVBlank()
 			return;
 		}
 		const GunTarget& gun = source->guns[1];
-		const bool made = deathPreparation.tick(skipRequested.load(),
+		const bool made = deathPreparation.tick(skipRequested.load() && !deathRequired,
 			[](std::vector<uint8_t>& bytes, std::string& error) {
 				return buildDeathGun([](uint32_t offset, size_t bytes, uint8_t *dst) {
 					if (CurrentCartridge == nullptr || bytes > UINT32_MAX
@@ -347,6 +349,7 @@ void onVBlank()
 			});
 		if (made)
 		{
+			deathRequired = false;
 			progress = 1.f;
 			newModel = true;
 			NOTICE_LOG(RENDERER, "VR hands: complete in-game soldier pistol from your cartridge saved to %s", gunPath(gun).c_str());
@@ -1006,6 +1009,8 @@ bool preparing() {
 void prepFramePresented() {
 	if (state == Preparing && deathRun) deathPreparation.presented();
 }
+
+bool deathPrepRequired() { return xr::enabled() && deathRequired; }
 
 float prepProgress() {
 	return progress;
