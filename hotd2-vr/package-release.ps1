@@ -189,7 +189,7 @@ function Read-ZipEntry([string]$archive, [string]$name) {
 # The policy-disabled executable is for local research only. Its optimized binary omits
 # the rejection diagnostic; require the compiled guard in both platform artifacts.
 function Test-StandalonePolicy([byte[]]$bytes) {
-    $bytes -and [Text.Encoding]::ASCII.GetString($bytes).Contains('Death Crimson OX VR supports the verified Death Crimson OX Japan Rev A cartridge set (deathcoxj.zip).')
+    $bytes -and [Text.Encoding]::ASCII.GetString($bytes).Contains('Death Crimson OX - VR4ALL supports the verified Death Crimson OX Japan Rev A cartridge set (deathcoxj.zip).')
 }
 # A built binary names this commit: the version core\version.h gave it (v<tag>-<n>-g<commit>).
 function Test-NamesCommit([string]$what, [byte[]]$bytes, [string]$hash) {
